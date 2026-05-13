@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install linting deps
+        run: pip install flake8 black
+
+      - name: flake8
+        run: flake8 church_backend --max-line-length=120 --exclude=church_backend/core/migrations
+
+      - name: black --check
+        run: black --check church_backend --line-length=120 --exclude=church_backend/core/migrations
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: pefa_test
+          POSTGRES_USER: pefa
+          POSTGRES_PASSWORD: pefa_test_pw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r church_backend/requirements-dev.txt
+
+      - name: Run tests
+        working-directory: church_backend
+        env:
+          DEBUG: "True"
+          DJANGO_SECRET_KEY: ci-secret-key-not-for-production
+          DATABASE_URL: postgresql://pefa:pefa_test_pw@localhost:5432/pefa_test
+          REDIS_URL: redis://localhost:6379/1
+          MPESA_ENVIRONMENT: sandbox
+          MPESA_CONSUMER_KEY: test
+          MPESA_PASSKEY: test
+          AT_API_KEY: test
+          FRONTEND_URL: http://localhost:3000
+        run: pytest --cov=core --cov-report=xml --cov-report=term-missing -v
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          file: church_backend/coverage.xml
+          fail_ci_if_error: false
+
+  build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -t pefa-backend ./church_backend
+
+      - name: Build frontend image
+        run: docker build -t pefa-frontend ./church_frontend/church_frontend

@@ -1,0 +1,84 @@
+services:
+  # ── Backend API ──────────────────────────────────────────────────────────────
+  - type: web
+    name: pefa-backend
+    runtime: docker
+    dockerfilePath: ./church_backend/Dockerfile
+    dockerContext: ./church_backend
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pefa-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: pefa-redis
+          type: redis
+          property: connectionString
+      - key: ALLOWED_HOSTS
+        value: pefa-backend.onrender.com
+      - key: FRONTEND_URL
+        value: https://pefa-frontend.onrender.com
+
+  # ── Celery Worker ─────────────────────────────────────────────────────────────
+  - type: worker
+    name: pefa-celery-worker
+    runtime: docker
+    dockerfilePath: ./church_backend/Dockerfile
+    dockerContext: ./church_backend
+    startCommand: celery -A church_backend worker -l info
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pefa-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: pefa-redis
+          type: redis
+          property: connectionString
+
+  # ── Celery Beat ───────────────────────────────────────────────────────────────
+  - type: worker
+    name: pefa-celery-beat
+    runtime: docker
+    dockerfilePath: ./church_backend/Dockerfile
+    dockerContext: ./church_backend
+    startCommand: celery -A church_backend beat -l info
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pefa-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: pefa-redis
+          type: redis
+          property: connectionString
+
+  # ── Frontend ──────────────────────────────────────────────────────────────────
+  - type: web
+    name: pefa-frontend
+    runtime: docker
+    dockerfilePath: ./church_frontend/church_frontend/Dockerfile
+    dockerContext: ./church_frontend/church_frontend
+    envVars:
+      - key: REACT_APP_API_URL
+        value: https://pefa-backend.onrender.com/api
+
+databases:
+  - name: pefa-db
+    databaseName: pefa_church
+    plan: free
+
+  - name: pefa-redis
+    plan: free

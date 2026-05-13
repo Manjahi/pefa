@@ -1,0 +1,89 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pefa_church
+      POSTGRES_USER: pefa
+      POSTGRES_PASSWORD: pefa_dev_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pefa -d pefa_church"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: ./church_backend
+    restart: unless-stopped
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - ./church_backend:/app
+      - media_files:/app/media
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./church_backend/.env
+    environment:
+      DATABASE_URL: postgres://pefa:pefa_dev_password@db:5432/pefa_church
+      REDIS_URL: redis://redis:6379/1
+      DEBUG: "True"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery_worker:
+    build: ./church_backend
+    restart: unless-stopped
+    command: celery -A church_backend worker -l info
+    volumes:
+      - ./church_backend:/app
+    env_file:
+      - ./church_backend/.env
+    environment:
+      DATABASE_URL: postgres://pefa:pefa_dev_password@db:5432/pefa_church
+      REDIS_URL: redis://redis:6379/1
+      DEBUG: "True"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery_beat:
+    build: ./church_backend
+    restart: unless-stopped
+    command: celery -A church_backend beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    volumes:
+      - ./church_backend:/app
+    env_file:
+      - ./church_backend/.env
+    environment:
+      DATABASE_URL: postgres://pefa:pefa_dev_password@db:5432/pefa_church
+      REDIS_URL: redis://redis:6379/1
+      DEBUG: "True"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  media_files:

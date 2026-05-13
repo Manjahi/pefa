@@ -1,0 +1,63 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy-backend:
+    name: Deploy Backend
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ── Railway deploy ──────────────────────────────────────────────────────
+      # Uncomment this block if deploying to Railway:
+      #
+      # - name: Install Railway CLI
+      #   run: npm install -g @railway/cli
+      #
+      # - name: Deploy to Railway
+      #   env:
+      #     RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      #   run: railway up --service pefa-backend --detach
+
+      # ── Render deploy ───────────────────────────────────────────────────────
+      # Uncomment this block if deploying to Render:
+      #
+      # - name: Trigger Render backend deploy
+      #   run: |
+      #     curl -X POST "${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}"
+
+      # ── Run DB migrations after deploy ─────────────────────────────────────
+      # Railway: railway run --service pefa-backend python manage.py migrate
+      # Render: add as a pre-deploy command in render.yaml
+
+  deploy-frontend:
+    name: Deploy Frontend
+    runs-on: ubuntu-latest
+    environment: production
+    needs: deploy-backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ── Railway frontend deploy ─────────────────────────────────────────────
+      # Uncomment:
+      #
+      # - name: Install Railway CLI
+      #   run: npm install -g @railway/cli
+      #
+      # - name: Deploy frontend to Railway
+      #   env:
+      #     RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      #   run: railway up --service pefa-frontend --detach
+
+      # ── Render frontend deploy ──────────────────────────────────────────────
+      # Uncomment:
+      #
+      # - name: Trigger Render frontend deploy
+      #   run: |
+      #     curl -X POST "${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK }}"
